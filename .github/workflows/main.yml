@@ -1,26 +1,39 @@
-name: build
+name: Build
 on: [push, workflow_dispatch]
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v4
+
+      - name: Unzip sources
+        run: for z in *.zip; do [ -f "$z" ] && unzip -o -q "$z"; done
+
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
-      - name: Build
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+
+      - name: Download dependencies
         run: |
-          for z in *.zip; do [ -f "$z" ] && unzip -o -q "$z"; done
-          F=$(find . -name gradlew | head -n 1)
-          if [ -z "$F" ]; then
-            echo "gradlew не знайдено. Файли в репозиторії:"
-            find . -type f -not -path './.git/*'
-            exit 1
-          fi
-          cd "$(dirname "$F")"
-          bash gradlew build
+          set -euo pipefail
+          mkdir -p libs
+          for slug in irons-spells-n-spellbooks irons-lib geckolib curios playeranimator; do
+            json=$(curl -sfg "https://api.modrinth.com/v2/project/$slug/version?loaders=[%22neoforge%22]&game_versions=[%221.21.1%22]")
+            url=$(echo "$json" | jq -r '.[0].files | (map(select(.primary))[0] // .[0]).url')
+            echo "$slug -> $url"
+            curl -sfL "$url" -o "libs/$slug.jar"
+          done
+
+      - name: Build
+        run: gradle build --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
-          name: goldmagic-jar
-          path: '**/build/libs/*.jar'
+          name: wandering-zombies
+          path: build/libs/*.jar
