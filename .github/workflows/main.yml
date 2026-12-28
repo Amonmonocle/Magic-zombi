@@ -14,15 +14,31 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
+
+      - name: Unzip project
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -ne 1 ]; then
+            echo "::error::У корені репозиторію має бути рівно один zip, знайдено: ${#zips[@]}"
+            exit 1
+          fi
+          unzip -q "${zips[0]}" -d unpacked
+          settings=$(find unpacked -name settings.gradle | head -n 1)
+          if [ -z "$settings" ]; then
+            echo "::error::У zip немає settings.gradle"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$settings")" >> "$GITHUB_ENV"
 
       - name: Build
         run: |
+          cd "$PROJECT_DIR"
           chmod +x gradlew
           ./gradlew build --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v6
         with:
           name: wandering_mages
-          path: build/libs/*.jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
           if-no-files-found: error
